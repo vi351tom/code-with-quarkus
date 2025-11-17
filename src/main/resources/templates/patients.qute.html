@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta charset="UTF-8">
+    <title>Patients</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <style>
+        body { font-family: Arial, Helvetica, sans-serif; margin: 2rem; }
+        h1 { color: #2b6cb0; }
+        form { margin-bottom: 1rem; }
+        input[type=text] { padding: 0.5rem; margin-right: 0.5rem; }
+        button { padding: 0.5rem 0.8rem; }
+        ul { list-style: none; padding: 0; }
+        li { padding: 0.5rem 0; display:flex; align-items:center; justify-content:space-between; border-bottom: 1px solid #eee; }
+        .name { font-weight: 600; }
+    </style>
+</head>
+<body>
+<h1>Patientenverwaltung</h1>
+
+<section>
+    <form id="addForm">
+        <input id="vorname" type="text" placeholder="Vorname" required />
+        <input id="nachname" type="text" placeholder="Nachname" required />
+        <button type="submit">Hinzufügen</button>
+    </form>
+
+    <ul id="patientsList">
+        {#if patients}
+            {#if patients.size() == 0}
+                <li>Keine Patienten vorhanden.</li>
+            {#else}
+                {#each patients}
+                    <li>
+                        <span class="name">{it.vorname} {it.nachname}</span>
+                        <div><button class="del-btn" data-id="{it.id}">Löschen</button></div>
+                    </li>
+                {/each}
+            {/if}
+        {#else}
+            <li>Loading…</li>
+        {/if}
+    </ul>
+</section>
+
+<script>
+    const listEl = document.getElementById('patientsList');
+    const form = document.getElementById('addForm');
+
+    async function fetchPatients() {
+        try {
+            const res = await fetch('/api/patients');
+            if (!res.ok) throw new Error('Failed to load');
+            const data = await res.json();
+            renderList(data);
+        } catch (e) {
+            listEl.innerHTML = '<li>Fehler beim Laden der Patienten.</li>';
+            console.error(e);
+        }
+    }
+
+    function renderList(items) {
+        if (!Array.isArray(items) || items.length === 0) {
+            listEl.innerHTML = '<li>Keine Patienten vorhanden.</li>';
+            return;
+        }
+        listEl.innerHTML = '';
+        for (const it of items) {
+            const li = document.createElement('li');
+            const name = document.createElement('span');
+            name.className = 'name';
+            name.textContent = (it.vorname || '') + ' ' + (it.nachname || '');
+            const right = document.createElement('div');
+            const del = document.createElement('button');
+            del.textContent = 'Löschen';
+            del.setAttribute('data-id', it.id);
+            del.className = 'del-btn';
+            right.appendChild(del);
+            li.appendChild(name);
+            li.appendChild(right);
+            listEl.appendChild(li);
+        }
+    }
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const vorname = document.getElementById('vorname').value.trim();
+        const nachname = document.getElementById('nachname').value.trim();
+        if (!vorname || !nachname) return;
+        try {
+            const res = await fetch('/api/patients', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ vorname, nachname })
+            });
+            if (res.status === 201 || res.ok) {
+                document.getElementById('vorname').value = '';
+                document.getElementById('nachname').value = '';
+                fetchPatients();
+            } else {
+                alert('Hinzufügen fehlgeschlagen');
+            }
+        } catch (err) { console.error(err); alert('Fehler'); }
+    });
+
+    // initial load
+    // Attach delegated delete handler (works for server-rendered and JS-rendered items)
+    listEl.addEventListener('click', async (e) => {
+        const btn = e.target.closest('.del-btn');
+        if (!btn) return;
+        const id = btn.dataset.id;
+        if (!id) return;
+        if (!confirm('Patient löschen?')) return;
+        try {
+            const d = await fetch('/api/patients/' + id, { method: 'DELETE' });
+            if (d.status === 204 || d.ok) {
+                fetchPatients();
+            } else {
+                alert('Löschen fehlgeschlagen');
+            }
+        } catch (err) { console.error(err); alert('Fehler'); }
+    });
+
+    // Refresh data after load to get latest state
+    fetchPatients();
+</script>
+
+</body>
+</html>
